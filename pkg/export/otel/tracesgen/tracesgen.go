@@ -26,6 +26,7 @@ import (
 	"go.opentelemetry.io/obi/pkg/appolly/app/request"
 	"go.opentelemetry.io/obi/pkg/appolly/app/svc"
 	"go.opentelemetry.io/obi/pkg/appolly/meta"
+	ebpfcommon "go.opentelemetry.io/obi/pkg/ebpf/common"
 	"go.opentelemetry.io/obi/pkg/export/attributes"
 	attr "go.opentelemetry.io/obi/pkg/export/attributes/names"
 	"go.opentelemetry.io/obi/pkg/export/instrumentations"
@@ -371,6 +372,8 @@ func acceptSpan(is instrumentations.InstrumentationSelection, span *request.Span
 		return is.CouchbaseEnabled()
 	case request.EventTypeMemcachedClient, request.EventTypeMemcachedServer:
 		return is.MemcachedEnabled()
+	case request.EventTypeTCPClient, request.EventTypeTCPServer, request.EventTypeTCPOS:
+		return is.TCPEnabled()
 	}
 
 	return false
@@ -1368,7 +1371,30 @@ func traceAttributesSelectorInternal(span *request.Span, optionalAttrs map[attr.
 		if _, ok := optionalAttrs[attr.DNSQuestionName]; ok {
 			attrs = append(attrs, semconv.DNSQuestionName(span.Path))
 		}
-
+	case request.EventTypeTCPClient, request.EventTypeTCPServer:
+		attrs = []attribute.KeyValue{
+			attribute.String(string(attr.NetworkTransport), "tcp"),
+			request.ClientAddr(request.PeerAsClient(span)),
+			request.ServerAddr(request.SpanHost(span)),
+			request.ServerPort(span.HostPort),
+		}
+		if span.SocketCookie != 0 {
+			attrs = append(attrs, attribute.String(string(attr.SocketCookie), strconv.FormatUint(span.SocketCookie, 10)))
+		}
+		if span.TraceFlags&ebpfcommon.TPFlagCPMissing != 0 {
+			attrs = append(attrs, attribute.Bool(string(attr.OBICPMissing), true))
+		}
+	case request.EventTypeTCPOS:
+		attrs = []attribute.KeyValue{
+			attribute.String(string(attr.NetworkTransport), "tcp"),
+			attribute.String("obi.os.span_kind", span.Method),
+		}
+		if span.SocketCookie != 0 {
+			attrs = append(attrs, attribute.String(string(attr.SocketCookie), strconv.FormatUint(span.SocketCookie, 10)))
+		}
+		if span.SubType == int(ebpfcommon.TCPOSKindRTT) && span.Status > 0 {
+			attrs = append(attrs, attribute.Int("tcp.rtt.us", span.Status))
+		}
 	}
 
 	if _, ok := optionalAttrs[attr.SkipSpanMetrics]; ok {
@@ -1385,9 +1411,9 @@ func TraceAttributesSelector(span *request.Span, optionalAttrs map[attr.Name]str
 
 func spanKind(span *request.Span) trace2.SpanKind {
 	switch span.Type {
-	case request.EventTypeHTTP, request.EventTypeGRPC, request.EventTypeRedisServer, request.EventTypeKafkaServer, request.EventTypeMQTTServer, request.EventTypeNATSServer, request.EventTypeSunRPCServer, request.EventTypeMemcachedServer, request.EventTypeSQLServer:
+	case request.EventTypeHTTP, request.EventTypeGRPC, request.EventTypeRedisServer, request.EventTypeKafkaServer, request.EventTypeMQTTServer, request.EventTypeNATSServer, request.EventTypeSunRPCServer, request.EventTypeMemcachedServer, request.EventTypeSQLServer, request.EventTypeTCPServer:
 		return trace2.SpanKindServer
-	case request.EventTypeHTTPClient, request.EventTypeGRPCClient, request.EventTypeSQLClient, request.EventTypeRedisClient, request.EventTypeMongoClient, request.EventTypeCouchbaseClient, request.EventTypeMemcachedClient, request.EventTypeSunRPCClient, request.EventTypeFailedConnect:
+	case request.EventTypeHTTPClient, request.EventTypeGRPCClient, request.EventTypeSQLClient, request.EventTypeRedisClient, request.EventTypeMongoClient, request.EventTypeCouchbaseClient, request.EventTypeMemcachedClient, request.EventTypeSunRPCClient, request.EventTypeFailedConnect, request.EventTypeTCPClient:
 		return trace2.SpanKindClient
 	case request.EventTypeKafkaClient, request.EventTypeMQTTClient, request.EventTypeNATSClient, request.EventTypeAMQPClient:
 		switch span.Method {
@@ -1396,6 +1422,8 @@ func spanKind(span *request.Span) trace2.SpanKind {
 		case request.MessagingProcess:
 			return trace2.SpanKindConsumer
 		}
+	case request.EventTypeTCPOS:
+		return trace2.SpanKindInternal
 	}
 	return trace2.SpanKindInternal
 }

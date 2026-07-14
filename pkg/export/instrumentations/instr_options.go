@@ -22,6 +22,7 @@ const (
 	InstrumentationGenAI     Instrumentation = "genai"
 	InstrumentationMemcached Instrumentation = "memcached"
 	InstrumentationSunRPC    Instrumentation = "sunrpc"
+	InstrumentationTCP       Instrumentation = "tcp"
 	// Traces export selectively enables only some instrumentations by
 	// default. If you add a new instrumentation type, make sure you
 	// update the TracesConfig accordingly. Metrics do ALL == "*".
@@ -46,6 +47,7 @@ const (
 	flagGenAI
 	flagMemcached
 	flagSunRPC
+	flagTCP
 )
 
 func instrumentationToFlag(str Instrumentation) InstrumentationSelection {
@@ -82,6 +84,8 @@ func instrumentationToFlag(str Instrumentation) InstrumentationSelection {
 		return flagMemcached
 	case InstrumentationSunRPC:
 		return flagSunRPC
+	case InstrumentationTCP:
+		return flagTCP
 	}
 	return 0
 }
@@ -161,4 +165,8 @@ func (s InstrumentationSelection) GenAIEnabled() bool {
 
 func (s InstrumentationSelection) SunRPCEnabled() bool {
 	return s&flagSunRPC != 0
+}
+
+func (s InstrumentationSelection) TCPEnabled() bool {
+	return s&flagTCP != 0
 }

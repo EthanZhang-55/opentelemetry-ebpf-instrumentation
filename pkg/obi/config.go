@@ -131,6 +131,9 @@ var DefaultConfig = Config{
 		TCBackend:            config.TCBackendAuto,
 		DNSRequestTimeout:    5 * time.Second,
 		ContextPropagation:   config.ContextPropagationDisabled,
+		L4ConnectionSpans:    false,
+		EnableL7Parsing:      true,
+		EnableOSSpans:        false,
 		RedisDBCache: config.RedisDBCacheConfig{
 			Enabled: false,
 			MaxSize: 1000,
@@ -255,6 +258,7 @@ var DefaultConfig = Config{
 			instrumentations.InstrumentationCouchbase,
 			instrumentations.InstrumentationMemcached,
 			instrumentations.InstrumentationSunRPC,
+			// tcp (L4 connection spans) is opt-in via traces.instrumentations
 			// no traces for DNS and GPU by default
 		},
 	},

@@ -61,6 +61,9 @@ const (
 	EventTypeAMQPClient
 	EventTypeSunRPCClient
 	EventTypeSunRPCServer
+	EventTypeTCPClient // L4 connection-level client span
+	EventTypeTCPServer // L4 connection-level server span
+	EventTypeTCPOS     // OS telemetry span linked via socket_cookie
 )
 
 const (
@@ -185,6 +188,12 @@ func (t EventType) String() string {
 		return "MemcachedClient"
 	case EventTypeMemcachedServer:
 		return "MemcachedServer"
+	case EventTypeTCPClient:
+		return "TCPClient"
+	case EventTypeTCPServer:
+		return "TCPServer"
+	case EventTypeTCPOS:
+		return "TCPOS"
 	default:
 		return fmt.Sprintf("UNKNOWN (%d)", t)
 	}
@@ -1201,6 +1210,10 @@ type Span struct {
 	// OverrideTraceName is set under some conditions, like spanmetrics reaching the maximum
 	// cardinality for trace names.
 	OverrideTraceName string `json:"-"`
+
+	// SocketCookie is the kernel socket cookie used as the L4 trace_context_map key.
+	// Zero when unknown.
+	SocketCookie uint64 `json:"socketCookie,omitempty"`
 }
 
 func (s *Span) Inside(parent *Span) bool {
@@ -1513,7 +1526,7 @@ func (s *Span) IsValid() bool {
 
 func (s *Span) IsClientSpan() bool {
 	switch s.Type {
-	case EventTypeGRPCClient, EventTypeDNS, EventTypeHTTPClient, EventTypeRedisClient, EventTypeKafkaClient, EventTypeMQTTClient, EventTypeNATSClient, EventTypeAMQPClient, EventTypeSunRPCClient, EventTypeSQLClient, EventTypeMongoClient, EventTypeFailedConnect, EventTypeCouchbaseClient, EventTypeMemcachedClient:
+	case EventTypeGRPCClient, EventTypeDNS, EventTypeHTTPClient, EventTypeRedisClient, EventTypeKafkaClient, EventTypeMQTTClient, EventTypeNATSClient, EventTypeAMQPClient, EventTypeSunRPCClient, EventTypeSQLClient, EventTypeMongoClient, EventTypeFailedConnect, EventTypeCouchbaseClient, EventTypeMemcachedClient, EventTypeTCPClient:
 		return true
 	}
 
@@ -1949,6 +1962,13 @@ func (s *Span) TraceName() string {
 		return s.Method
 	case EventTypeFailedConnect:
 		return "CONNECT"
+	case EventTypeTCPClient, EventTypeTCPServer:
+		return "TCP connection"
+	case EventTypeTCPOS:
+		if s.Method != "" {
+			return s.Method
+		}
+		return "tcp.os"
 	case EventTypeDNS:
 		if s.Path == "" {
 			if s.Method == "" {

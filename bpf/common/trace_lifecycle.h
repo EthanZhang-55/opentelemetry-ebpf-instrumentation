@@ -11,6 +11,8 @@
 #include <common/trace_key.h>
 #include <common/tracing.h>
 
+#include <common/trace_context.h>
+
 #include <maps/cp_support_connect_info.h>
 #include <maps/incoming_trace_map.h>
 #include <maps/java_vt_threads.h>
@@ -56,14 +58,30 @@ static __always_inline u8 find_trace_for_server_request(connection_info_t *conn,
     u8 found_tp = 0;
     connection_info_t sorted_conn = *conn;
     sort_connection_info(&sorted_conn);
+
+    // Prefer cookie-keyed L4 context (TraceID source of truth).
+    const u64 cookie = trace_context_cookie_for_conn(&sorted_conn);
+    tp_info_cookie_t *cookie_tp = trace_context_lookup(cookie);
+    if (cookie_tp && cookie_tp->valid && valid_trace(cookie_tp->tp.trace_id)) {
+        found_tp = 1;
+        bpf_dbg_printk("Found cookie-keyed L4 tp for server request");
+        __builtin_memcpy(tp->trace_id, cookie_tp->tp.trace_id, sizeof(tp->trace_id));
+        __builtin_memcpy(tp->parent_id, cookie_tp->tp.span_id, sizeof(tp->parent_id));
+        if (cookie_tp->flags & TC_FLAG_CP_MISSING) {
+            tp->flags |= k_flag_cp_missing;
+        }
+    }
+
     tp_info_pid_t *existing_tp = bpf_map_lookup_elem(&incoming_trace_map, &sorted_conn);
     if (existing_tp) {
-        found_tp = 1;
-        bpf_dbg_printk("Found incoming (TCP/IP) tp for server request");
-        __builtin_memcpy(tp->trace_id, existing_tp->tp.trace_id, sizeof(tp->trace_id));
-        __builtin_memcpy(tp->parent_id, existing_tp->tp.span_id, sizeof(tp->parent_id));
+        if (!found_tp) {
+            found_tp = 1;
+            bpf_dbg_printk("Found incoming (TCP/IP) tp for server request");
+            __builtin_memcpy(tp->trace_id, existing_tp->tp.trace_id, sizeof(tp->trace_id));
+            __builtin_memcpy(tp->parent_id, existing_tp->tp.span_id, sizeof(tp->parent_id));
+        }
         bpf_map_delete_elem(&incoming_trace_map, &sorted_conn);
-    } else {
+    } else if (!found_tp) {
         bpf_dbg_printk("Looking up tracemap for");
         dbg_print_http_connection_info(conn);
 

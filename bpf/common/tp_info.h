@@ -9,8 +9,10 @@
 #define SPAN_ID_SIZE_BYTES 8
 
 // Values from https://www.w3.org/TR/trace-context/
+// k_flag_cp_missing is an OBI extension: parent context was unavailable.
 enum tp_flags : u8 {
     k_flag_sampled = 1,
+    k_flag_cp_missing = 2,
 };
 
 typedef struct tp_info {

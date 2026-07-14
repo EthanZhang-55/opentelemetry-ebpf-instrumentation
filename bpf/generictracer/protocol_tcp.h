@@ -13,6 +13,7 @@
 #include <common/lw_thread.h>
 #include <common/protocol_defs.h>
 #include <common/ringbuf.h>
+#include <common/trace_context.h>
 #include <common/trace_helpers.h>
 #include <common/trace_lifecycle.h>
 #include <common/trace_parent.h>
@@ -74,6 +75,9 @@ static __always_inline void tcp_get_or_set_trace_info(tcp_req_t *req,
                                                       lw_thread_t lw_thread,
                                                       u8 ssl,
                                                       u16 orig_dport) {
+    const u64 cookie = trace_context_cookie_for_conn(&pid_conn->conn);
+    req->socket_cookie = cookie;
+
     if (req->direction == TCP_SEND) { // Client
         const u8 found = find_trace_for_client_request(pid_conn, orig_dport, lw_thread, &req->tp);
         bpf_dbg_printk("Looking up client trace info, found=%d", found);
@@ -81,6 +85,7 @@ static __always_inline void tcp_get_or_set_trace_info(tcp_req_t *req,
             urand_bytes(req->tp.span_id, SPAN_ID_SIZE_BYTES);
         } else {
             init_new_trace(&req->tp);
+            req->tp.flags |= k_flag_cp_missing;
         }
 
         set_tcp_trace_info(TRACE_TYPE_CLIENT,
@@ -90,6 +95,13 @@ static __always_inline void tcp_get_or_set_trace_info(tcp_req_t *req,
                            pid_conn->pid,
                            ssl,
                            orig_dport);
+        if (cookie) {
+            u8 flags = (req->tp.flags & k_flag_cp_missing) ? TC_FLAG_CP_MISSING : 0;
+            if (!found) {
+                flags |= TC_FLAG_LOCAL_ROOT;
+            }
+            trace_context_upsert(cookie, &req->tp, pid_conn->pid, TC_ROLE_CLIENT, flags);
+        }
     } else { // Server
         const u8 found =
             find_trace_for_server_request(&pid_conn->conn, &req->tp, EVENT_TCP_REQUEST);
@@ -98,6 +110,7 @@ static __always_inline void tcp_get_or_set_trace_info(tcp_req_t *req,
             urand_bytes(req->tp.span_id, SPAN_ID_SIZE_BYTES);
         } else {
             init_new_trace(&req->tp);
+            req->tp.flags |= k_flag_cp_missing;
         }
         set_tcp_trace_info(TRACE_TYPE_SERVER,
                            &pid_conn->conn,
@@ -106,6 +119,13 @@ static __always_inline void tcp_get_or_set_trace_info(tcp_req_t *req,
                            pid_conn->pid,
                            ssl,
                            orig_dport);
+        if (cookie) {
+            u8 flags = TC_FLAG_FROM_OPTION;
+            if (req->tp.flags & k_flag_cp_missing) {
+                flags = TC_FLAG_CP_MISSING | TC_FLAG_LOCAL_ROOT;
+            }
+            trace_context_upsert(cookie, &req->tp, pid_conn->pid, TC_ROLE_SERVER, flags);
+        }
     }
 }
 

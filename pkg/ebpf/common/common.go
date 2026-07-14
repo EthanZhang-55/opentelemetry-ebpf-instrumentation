@@ -35,7 +35,7 @@ import (
 	"go.opentelemetry.io/obi/pkg/pipe/msg"
 )
 
-//go:generate $BPF2GO -cc $BPF_CLANG -cflags $BPF_CFLAGS -target amd64,arm64 -type http_request_trace_t -type sql_request_trace_t -type http_info_t -type connection_info_t -type http2_grpc_request_t -type tcp_req_t -type kafka_client_req_t -type kafka_go_req_t -type redis_client_req_t -type tcp_large_buffer_t -type otel_span_t -type channel_link_trace_t -type mongo_go_client_req_t -type dns_req_t Bpf ../../../bpf/common/common.c -- -I../../../bpf
+//go:generate $BPF2GO -cc $BPF_CLANG -cflags $BPF_CFLAGS -target amd64,arm64 -type http_request_trace_t -type sql_request_trace_t -type http_info_t -type connection_info_t -type http2_grpc_request_t -type tcp_req_t -type kafka_client_req_t -type kafka_go_req_t -type redis_client_req_t -type tcp_large_buffer_t -type otel_span_t -type channel_link_trace_t -type mongo_go_client_req_t -type dns_req_t -type tcp_os_event_t Bpf ../../../bpf/common/common.c -- -I../../../bpf
 
 // HTTPRequestTrace contains information from an HTTP request as directly received from the
 // eBPF layer. This contains low-level C structures for accurate binary read from ring buffer.
@@ -53,12 +53,14 @@ type (
 	GoOTelSpanTrace      BpfOtelSpanT
 	GoMongoClientInfo    BpfMongoGoClientReqT
 	DNSInfo              BpfDnsReqT
+	TCPOSEvent           BpfTcpOsEventT
 )
 
 // Go mirror of tp_info.h -> enum tp_flags
 // Values from https://www.w3.org/TR/trace-context/
 const (
-	TPFlagSampled = 1
+	TPFlagSampled    = 1
+	TPFlagCPMissing  = 2 // OBI extension: parent context unavailable
 )
 
 const (
@@ -75,6 +77,13 @@ const (
 	EventTypeFailedConnect  = 15 // EVENT_FAILED_CONNECT - Failed Connections
 	EventTypeDNS            = 16 // EVENT_DNS_REQUEST - DNS events
 	EventTypeGoChannelLink  = 18 // EVENT_GO_CHANNEL_LINK - Go channel handoff span links
+	EventTypeTCPOS          = 21 // EVENT_TCP_OS - OS telemetry linked via socket_cookie
+)
+
+// Go mirror of enum tcp_os_kind
+const (
+	TCPOSKindRetransmit uint8 = 1
+	TCPOSKindRTT        uint8 = 2
 )
 
 // Kernel-side classification
@@ -513,6 +522,9 @@ func ReadBPFTraceAsSpan(parseCtx *EBPFParseContext, cfg *config.EBPFTracer, reco
 		return finalizeParsedSpan(parseCtx, span, ignore, err)
 	case EventTypeGoChannelLink:
 		return readGoChannelLinkEvent(parseCtx, record)
+	case EventTypeTCPOS:
+		span, ignore, err := ReadTCPOSEventIntoSpan(record, filter)
+		return finalizeParsedSpan(parseCtx, span, ignore, err)
 	}
 
 	event, err := ReinterpretCast[HTTPRequestTrace](record.RawSample)

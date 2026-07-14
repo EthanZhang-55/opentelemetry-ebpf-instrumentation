@@ -59,16 +59,18 @@ func ReadTCPRequestIntoSpan(parseCtx *EBPFParseContext, cfg *config.EBPFTracer, 
 		fmt.Printf("[<] %v\n", responseBuffer.UnsafeView())
 	}
 
-	if span, ignore, matched, err := dispatchKernelAssignedProtocol(parseCtx, event, requestBuffer, responseBuffer); matched {
-		return span, ignore, err
-	}
+	if cfg.EnableL7Parsing {
+		if span, ignore, matched, err := dispatchKernelAssignedProtocol(parseCtx, event, requestBuffer, responseBuffer); matched {
+			return span, ignore, err
+		}
 
-	if span, ignore, matched, err := detectGenericProtocol(parseCtx, cfg, event, requestBuffer, responseBuffer); matched {
-		return span, ignore, err
-	}
+		if span, ignore, matched, err := detectGenericProtocol(parseCtx, cfg, event, requestBuffer, responseBuffer); matched {
+			return span, ignore, err
+		}
 
-	if span, ignore, matched, err := detectHeuristicProtocol(parseCtx, event, requestBuffer, responseBuffer); matched {
-		return span, ignore, err
+		if span, ignore, matched, err := detectHeuristicProtocol(parseCtx, event, requestBuffer, responseBuffer); matched {
+			return span, ignore, err
+		}
 	}
 
 	if cfg.ProtocolDebug {
@@ -76,7 +78,7 @@ func ReadTCPRequestIntoSpan(parseCtx *EBPFParseContext, cfg *config.EBPFTracer, 
 		fmt.Printf("![<] %v\n", responseBuffer.UnsafeView())
 	}
 
-	return request.Span{}, true, nil // ignore if we couldn't parse it
+	return maybeL4ConnectionSpan(cfg, event)
 }
 
 // dispatchKernelAssignedProtocol handles events where the kernel has already classified the protocol.

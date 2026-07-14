@@ -213,6 +213,11 @@ const (
 
 	VendorVersionSuffix  = Name(".version")
 	VendorRevisionSuffix = Name(".revision")
+
+	// L4 cookie-keyed Trace (see devdocs/l4-tcp-option-cookie-trace.md)
+	SocketCookie     = Name("socket.cookie")
+	OBICPMissing     = Name("obi.cp_missing")
+	NetworkTransport = Name("network.transport")
 )
 
 // traces related attributes

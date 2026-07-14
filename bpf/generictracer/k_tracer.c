@@ -40,6 +40,9 @@
 #include <generictracer/protocol_mssql.h>
 #include <generictracer/protocol_tcp.h>
 #include <generictracer/ssl_defs.h>
+#include <generictracer/tcp_os_spans.h>
+
+#include <common/trace_context.h>
 
 #include <maps/ongoing_http2_connections.h>
 
@@ -740,6 +743,12 @@ int BPF_KPROBE(obi_kprobe_tcp_close, struct sock *sk, long timeout) {
         terminate_http_request_if_needed(&info);
         finish_ongoing_tcp_req(&info);
         bpf_map_delete_elem(&connection_tracker, &info.conn);
+
+        const u64 cookie = bpf_get_socket_cookie((struct sock_common *)sk);
+        if (cookie) {
+            bpf_map_delete_elem(&connection_cookie_map, &info.conn);
+            trace_context_delete(cookie);
+        }
     }
 
     bpf_map_delete_elem(&active_send_args, &id);
@@ -1405,5 +1414,21 @@ int BPF_KPROBE(obi_kprobe_inet_csk_listen_stop, struct sock *sk) {
     struct sock_port_ns np = sock_port_ns_from_sk(sk);
     bpf_map_delete_elem(&listening_ports, &np);
     bpf_map_delete_elem(&filter_ports, &np.port);
+    return 0;
+}
+
+// OS minimal set: correlate retransmits to L4 TraceID via socket_cookie.
+SEC("kprobe/tcp_retransmit_skb")
+int BPF_KPROBE(obi_kprobe_tcp_retransmit_skb, struct sock *sk) {
+    (void)ctx;
+    emit_tcp_os_span(sk, k_tcp_os_retransmit, 0);
+    return 0;
+}
+
+// OS minimal set: sample RTT when TCP updates rate / app-limited checks.
+SEC("kprobe/tcp_rtt_estimator")
+int BPF_KPROBE(obi_kprobe_tcp_rtt_estimator, struct sock *sk, __u32 mrtt) {
+    (void)ctx;
+    emit_tcp_os_span(sk, k_tcp_os_rtt, mrtt);
     return 0;
 }

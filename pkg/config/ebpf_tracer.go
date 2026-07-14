@@ -81,6 +81,20 @@ type EBPFTracer struct {
 	// Can be a combination of: headers, tcp (e.g., "headers,tcp" or "all")
 	ContextPropagation ContextPropagationMode `yaml:"context_propagation" env:"OTEL_EBPF_BPF_CONTEXT_PROPAGATION"`
 
+	// L4ConnectionSpans exports connection-level TCP spans when L7 classification
+	// does not produce a protocol-specific span. TraceID is established at L4.
+	// See devdocs/l4-tcp-option-cookie-trace.md
+	L4ConnectionSpans bool `yaml:"l4_connection_spans" env:"OTEL_EBPF_BPF_L4_CONNECTION_SPANS" validate:"boolean"`
+
+	// EnableL7Parsing controls userspace protocol detectors (SQL/Kafka/Redis/…).
+	// When false, unknown TCP traffic falls through to L4 connection spans (if enabled).
+	// Default true to preserve existing behavior.
+	EnableL7Parsing bool `yaml:"enable_l7_parsing" env:"OTEL_EBPF_BPF_ENABLE_L7_PARSING" validate:"boolean"`
+
+	// EnableOSSpans attaches OS telemetry probes (tcp retransmit / RTT) that
+	// look up TraceID via the pinned trace_context_map[socket_cookie].
+	EnableOSSpans bool `yaml:"enable_os_spans" env:"OTEL_EBPF_BPF_ENABLE_OS_SPANS" validate:"boolean"`
+
 	// Skips checking the kernel version for bpf_loop functionality. Some modified kernels have this
 	// backported prior to version 5.17.
 	OverrideBPFLoopEnabled bool `yaml:"override_bpfloop_enabled" env:"OTEL_EBPF_OVERRIDE_BPF_LOOP_ENABLED" validate:"boolean"`

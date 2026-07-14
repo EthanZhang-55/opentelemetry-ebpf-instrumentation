@@ -228,6 +228,10 @@ func (p *Tracer) constants() map[string]any {
 
 	m["g_bpf_debug"] = p.cfg.EBPF.BpfDebug
 	m["g_bpf_traceparent_enabled"] = p.cfg.EBPF.TrackRequestHeaders || p.cfg.EBPF.ContextPropagation.IsEnabled()
+	m["g_bpf_os_spans_enabled"] = uint32(0)
+	if p.cfg.EBPF.EnableOSSpans {
+		m["g_bpf_os_spans_enabled"] = uint32(1)
+	}
 	m["jvm_sampling_interval_ns"] = uint64(0)
 	if p.cfg.JVMRuntimeMetrics.Enabled {
 		m["jvm_sampling_interval_ns"] = uint64(p.cfg.JVMRuntimeMetrics.SamplingInterval.Nanoseconds())
@@ -349,6 +353,17 @@ func (p *Tracer) KProbes() map[string]ebpfcommon.ProbeDesc {
 		kp["tcp_sendmsg_fastopen"] = ebpfcommon.ProbeDesc{
 			Required: false,
 			Start:    p.bpfObjects.ObiKprobeTcpRateCheckAppLimited,
+		}
+	}
+
+	if p.cfg.EBPF.EnableOSSpans {
+		kp["tcp_retransmit_skb"] = ebpfcommon.ProbeDesc{
+			Required: false,
+			Start:    p.bpfObjects.ObiKprobeTcpRetransmitSkb,
+		}
+		kp["tcp_rtt_estimator"] = ebpfcommon.ProbeDesc{
+			Required: false,
+			Start:    p.bpfObjects.ObiKprobeTcpRttEstimator,
 		}
 	}
 

@@ -167,6 +167,8 @@ typedef struct tcp_req {
     // with other instrumented processes
     pid_info pid;
     tp_info_t tp;
+    // socket_cookie for L4 cookie-keyed trace_context_map correlation (0 if unknown)
+    u64 socket_cookie;
 } tcp_req_t;
 
 typedef struct tcp_large_buffer {
@@ -181,6 +183,25 @@ typedef struct tcp_large_buffer {
     tp_info_t tp;
     u8 buf[];
 } tcp_large_buffer_t;
+
+enum tcp_os_kind : u8 {
+    k_tcp_os_retransmit = 1,
+    k_tcp_os_rtt = 2,
+};
+
+// OS telemetry event correlated to L4 TraceID via socket_cookie.
+typedef struct tcp_os_event {
+    u8 flags; // Must be first: EVENT_TCP_OS
+    u8 kind;  // tcp_os_kind
+    u8 _pad0[6];
+    u64 socket_cookie;
+    u64 ts_ns;
+    u32 rtt_us; // populated for RTT samples; 0 otherwise
+    u32 _pad1;
+    tp_info_t tp; // parent connection context (trace_id + parent span_id)
+    pid_info pid;
+    connection_info_t conn_info;
+} tcp_os_event_t;
 
 typedef struct span_name {
     unsigned char buf[k_max_span_name_len];

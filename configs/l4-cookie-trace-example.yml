@@ -1,0 +1,27 @@
+# Example: L4 TraceID origin + optional L7 + OS spans
+# Docs: devdocs/l4-tcp-option-cookie-trace-usage.md
+#
+#   OTEL_EBPF_CONFIG_PATH=configs/l4-cookie-trace-example.yml obi
+#   # or: obi --config configs/l4-cookie-trace-example.yml
+
+otel_traces_export:
+  endpoint: http://localhost:4318
+
+ebpf:
+  context_propagation: headers,tcp
+  l4_connection_spans: true
+  enable_l7_parsing: true
+  enable_os_spans: true
+  bpf_fs_path: /sys/fs/bpf/
+
+traces:
+  instrumentations:
+    - tcp
+    - http
+    - grpc
+
+discovery:
+  services:
+    - name: my-service
+      # open_ports: 8080
+      # exe_path: /usr/local/bin/my-app

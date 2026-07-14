@@ -8,6 +8,8 @@ This directory contains documentation that is not useful for our users but might
 - [Profiling](profiling.md): how to profile OBI.
 - [Features](features.md): features supported by OBI.
 - [Context Propagation Architecture](context-propagation.md): how OpenTelemetry context propagation works in the eBPF instrumentation.
+- [L4 TCP Option + Socket Cookie Trace Design](l4-tcp-option-cookie-trace.md): design for L4 TraceID origin via TCP options and `socket_cookie`-keyed maps (L7 optional).
+- [L4 TCP Option + Socket Cookie Trace Usage](l4-tcp-option-cookie-trace-usage.md): configuration (including L7 on/off), pin path, and self-test cases.
 - [gRPC Context Propagation](grpc-context-propagation.md): HTTP/2 gRPC context propagation via sk_msg HPACK injection and TCP options.
 - [Protocols](protocols/README.md): documentation about supported protocols.
 - [Java TLS IOCTL Security Notes](java-tls-ioctl-security.md): rationale for the localized Java TLS `ioctl` hardening and why OBI keeps this fix in `java_tls.c`.

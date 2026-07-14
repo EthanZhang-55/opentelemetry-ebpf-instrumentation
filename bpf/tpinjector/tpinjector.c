@@ -23,6 +23,7 @@
 #include <common/ssl_connection.h>
 #include <common/tc_common.h>
 #include <common/tp_info.h>
+#include <common/trace_context.h>
 #include <common/trace_helpers.h>
 #include <common/trace_parent.h>
 #include <common/trace_util.h>
@@ -37,6 +38,7 @@
 #include <maps/outgoing_trace_map.h>
 #include <maps/sock_dir.h>
 #include <maps/tp_info_mem.h>
+#include <maps/trace_context_map.h>
 
 #include <tpinjector/h2_parse.h>
 #include <tpinjector/maps/sk_h2_conn_flag.h>
@@ -395,9 +397,18 @@ static __always_inline void bpf_sock_ops_active_est_cb(struct bpf_sock_ops *skop
 
     bpf_sock_hash_update(skops, &sock_dir, (void *)&cookie, BPF_ANY);
     bpf_sock_ops_set_flags(skops, BPF_SOCK_OPS_WRITE_HDR_OPT_CB_FLAG);
+
+    connection_info_t conn = get_connection_info_ops(skops);
+    sort_connection_info(&conn);
+    trace_context_bind_connection(&conn, cookie);
 }
 
 static __always_inline void bpf_sock_ops_passive_est_cb(struct bpf_sock_ops *skops) {
+    const u64 cookie = bpf_get_socket_cookie(skops);
+    connection_info_t conn = get_connection_info_ops(skops);
+    sort_connection_info(&conn);
+    trace_context_bind_connection(&conn, cookie);
+
     if (!(inject_flags & k_inject_tcp_options)) {
         return;
     }
@@ -440,8 +451,14 @@ static __always_inline void bpf_sock_ops_write_hdr_cb(struct bpf_sock_ops *skops
         return;
     }
 
-    // cleanup the storage to prevent it from being written more than once
-    // (including during responses);
+    // Keep cookie map entry; only clear per-write sock storage.
+    const u64 cookie = bpf_get_socket_cookie(skops);
+    trace_context_upsert(cookie, &tp_pid->tp, tp_pid->pid, TC_ROLE_CLIENT, TC_FLAG_INJECTED);
+
+    connection_info_t conn = get_connection_info_ops(skops);
+    sort_connection_info(&conn);
+    trace_context_bind_connection(&conn, cookie);
+
     bpf_sk_storage_delete(&sk_tp_info_pid_map, sk);
 
     struct tp_option opt = {.kind = k_tcp_option_kind_otel, .len = sizeof(struct tp_option)};
@@ -501,7 +518,13 @@ static __always_inline void bpf_sock_ops_parse_hdr_cb(struct bpf_sock_ops *skops
     sort_connection_info(&conn);
 
     dbg_print_http_connection_info(&conn);
+    // Compatibility shim: keep incoming_trace_map for existing L7 paths.
     bpf_map_update_elem(&incoming_trace_map, &conn, &tp, BPF_ANY);
+
+    // L4 TraceID source of truth: cookie-keyed map.
+    const u64 cookie = bpf_get_socket_cookie(skops);
+    trace_context_bind_connection(&conn, cookie);
+    trace_context_upsert(cookie, &tp.tp, 0, TC_ROLE_SERVER, TC_FLAG_FROM_OPTION);
 }
 
 // Tracks all outgoing sockets (BPF_SOCK_OPS_ACTIVE_ESTABLISHED_CB)
@@ -806,6 +829,12 @@ static __always_inline void schedule_write_tcp_option(struct sk_msg_md *msg, tp_
 
     // associate it also with this socket for the tcp options program
     *stp = *tp_p;
+
+    // L4 TraceID start: persist under socket_cookie before Option write callback.
+    const u64 cookie = bpf_get_socket_cookie(msg);
+    if (cookie) {
+        trace_context_upsert(cookie, &tp_p->tp, tp_p->pid, TC_ROLE_CLIENT, 0);
+    }
 
     tp_p->written = 1;
 }
