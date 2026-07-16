@@ -1,6 +1,12 @@
 # L4 TCP Option + Socket Cookie Trace — 使用与自测指南
 
-配套设计：[l4-tcp-option-cookie-trace.md](l4-tcp-option-cookie-trace.md)
+配套文档：
+
+- 总设计：[l4-tcp-option-cookie-trace.md](l4-tcp-option-cookie-trace.md)
+- 原本能力：[obi-original-capabilities.md](obi-original-capabilities.md)
+- 模块详设：[l4-cookie-trace-module-design.md](l4-cookie-trace-module-design.md)
+- 开发计划：[l4-cookie-trace-dev-plan.md](l4-cookie-trace-dev-plan.md)
+- L4 vs L7 / 钩子与时间窗：[l4-vs-l7-metrics-and-hooks.md](l4-vs-l7-metrics-and-hooks.md)
 
 ## 1. 功能概览
 

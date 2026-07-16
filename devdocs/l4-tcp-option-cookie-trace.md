@@ -3,6 +3,9 @@
 > 状态：**决策已锁定 · 代码已落地（需 `make docker-generate` / `make generate` 后编译）**  
 > 决策录入日期：2026-07-15  
 > 使用与自测：[l4-tcp-option-cookie-trace-usage.md](l4-tcp-option-cookie-trace-usage.md)  
+> 原本能力基线：[obi-original-capabilities.md](obi-original-capabilities.md)  
+> 模块详设：[l4-cookie-trace-module-design.md](l4-cookie-trace-module-design.md)  
+> 开发计划：[l4-cookie-trace-dev-plan.md](l4-cookie-trace-dev-plan.md)  
 > 目标读者：基于本仓库改造「L4 为 Trace 起点、可选 L7 增强」分布式观测的研发 / SRE  
 > 相关现状文档：[context-propagation.md](context-propagation.md)、[pipeline-map.md](pipeline-map.md)、[trace-log-correlation.md](trace-log-correlation.md)、[grpc-context-propagation.md](grpc-context-propagation.md)
 
